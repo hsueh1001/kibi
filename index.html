@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的寄杯</title>
+<style>
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", Roboto, Arial, sans-serif; }
+  body { margin: 0; padding: 14px; background: #f4eee9; color: #3e2c25; }
+  .wrap { max-width: 480px; margin: 0 auto; }
+  h1 { text-align: center; font-size: 22px; margin: 4px 0 14px; }
+  .panel { background: #fff; border-radius: 14px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+  label { display: block; font-size: 13px; font-weight: bold; color: #6d5a50; margin: 10px 0 5px; }
+  input, select { width: 100%; padding: 10px; border: 1px solid #cfc3bb; border-radius: 8px; font-size: 16px; background: #fff; color: #3e2c25; }
+  button.main { width: 100%; padding: 12px; margin-top: 12px; border: none; border-radius: 8px; background: #5d4037; color: #fff; font-size: 16px; font-weight: bold; cursor: pointer; }
+  button.main:disabled { background: #bbb; }
+  button.ghost { width: 100%; margin-top: 10px; padding: 10px 12px; border: 1px solid #5d4037; background: #fff; color: #5d4037; border-radius: 8px; font-size: 14px; cursor: pointer; }
+  button.small { padding: 7px 12px; border: none; border-radius: 6px; background: #5d4037; color: #fff; font-size: 14px; cursor: pointer; }
+  .who { margin-bottom: 8px; font-size: 18px; font-weight: bold; }
+  .who small { font-weight: normal; color: #8a776d; font-size: 13px; margin-left: 6px; }
+  .bal { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px dashed #e6dcd5; }
+  .bal:last-of-type { border-bottom: none; }
+  .bal .name { font-weight: bold; }
+  .bal small { color: #8a776d; display: block; margin-top: 2px; }
+  .bal select { width: 76px; flex-shrink: 0; padding: 8px; }
+  .hint { font-size: 13px; color: #8a776d; margin-top: 8px; line-height: 1.5; }
+  .center { text-align: center; color: #8a776d; padding: 14px 0; }
+  .msg { display: none; margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; font-size: 14px; line-height: 1.5; word-break: break-word; white-space: pre-line; }
+  .msg.ok { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+  .msg.err { background: #ffebee; color: #c62828; border: 1px solid #ef9a9a; }
+  .done { background: #e8f5e9; border: 1px solid #a5d6a7; color: #2e7d32; border-radius: 10px; padding: 12px; margin: 10px 0; line-height: 1.6; }
+  .hist { margin-top: 18px; padding-top: 12px; border-top: 1px solid #eadfd8; }
+  .hist h4 { margin: 0 0 6px; font-size: 14px; color: #6d5a50; }
+  .hrow { padding: 8px 0; border-bottom: 1px dashed #e6dcd5; }
+  .hrow:last-child { border-bottom: none; }
+  .hrow .ht { font-size: 12px; color: #8a776d; }
+  .hrow .hx { font-size: 14px; margin-top: 2px; line-height: 1.5; }
+  .mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+  .mask.show { display: flex; }
+  .modal { background: #fff; border-radius: 14px; padding: 18px; width: 100%; max-width: 320px; }
+  .modal h3 { margin: 0 0 8px; font-size: 17px; }
+  .modal p { margin: 0 0 14px; line-height: 1.6; white-space: pre-line; }
+  .modal .actions { display: flex; gap: 8px; }
+  .modal .actions button { flex: 1; margin: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>☕ 我的寄杯</h1>
+  <div id="msg" class="msg"></div>
+  <div id="app"><div class="center">載入中…</div></div>
+</div>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <h3 id="m-title">確認</h3>
+    <p id="m-text"></p>
+    <div class="actions">
+      <button class="ghost" onclick="closeConfirm(false)">取消</button>
+      <button class="small" onclick="closeConfirm(true)">確定</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+  /* ====== 只需要改這一行 ====== */
+  const GAS_URL = 'https://script.google.com/macros/s/AKfycbytgGe39q7rc8NbLaOTs271-GHfpqtwmXPjOmNf5k3e8wziOqaboEfDvPQ-jYW8m6PZ/exec';
+  /* ============================ */
+  const LIFF_ID = '2012870651-8cT8EFq2';
+  const MAX_REDEEM = 5;
+  let state = null;
+  let doneMap = {};
+  let confirmResolve = null;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function showMsg(text, ok) {
+    const b = $('msg');
+    b.className = 'msg ' + (ok ? 'ok' : 'err');
+    b.textContent = text;
+    b.style.display = 'block';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function hideMsg() { $('msg').style.display = 'none'; }
+  function confirmBox(title, text) {
+    return new Promise(function (resolve) {
+      confirmResolve = resolve;
+      $('m-title').textContent = title;
+      $('m-text').textContent = text;
+      $('mask').classList.add('show');
+    });
+  }
+  function closeConfirm(v) {
+    $('mask').classList.remove('show');
+    if (confirmResolve) { const r = confirmResolve; confirmResolve = null; r(v); }
+  }
+
+  /* ---------- 畫面 ---------- */
+  function histHtml(h) {
+    let html = '<div class="hist"><h4>最近領取紀錄</h4>';
+    if (!h || !h.length) {
+      html += '<div class="hint" style="margin-top:0;">目前還沒有領取紀錄</div>';
+    } else {
+      html += h.map(function (x) {
+        return '<div class="hrow"><div class="ht">' + esc(x.time) + '</div><div class="hx">' + esc(x.text).replace(/；/g, '、') + '</div></div>';
+      }).join('');
+    }
+    return html + '</div>';
+  }
+
+  function qtySelect(id, left) {
+    let o = '<option value="0">0</option>';
+    const max = Math.min(left, MAX_REDEEM);
+    for (let k = 1; k <= max; k++) o += '<option value="' + k + '">' + k + '</option>';
+    return '<select id="' + id + '">' + o + '</select>';
+  }
+
+  function bindHtml() {
+    return '<div class="panel"><div class="who">第一次使用</div>' +
+      '<div class="hint" style="margin-top:0;">請向店員取得 6 位數「綁定碼」並輸入。綁定一次後，之後點選單就會直接看到你的寄杯。</div>' +
+      '<label>綁定碼</label>' +
+      '<input id="bind-code" type="tel" inputmode="numeric" maxlength="6" placeholder="6 位數字">' +
+      '<button class="main" id="btn-bind" onclick="doBind()">綁定</button></div>';
+  }
+
+  function accountHtml(a, ai) {
+    let html = '<div class="panel"><div class="who">' + esc(a.name) + '<small>電話末 3 碼 ' + esc(String(a.phone).slice(-3)) + '</small></div>' +
+      (doneMap[ai] || '');
+    if (!a.balances || !a.balances.length) {
+      html += '<div class="center">目前沒有可領取的寄杯</div>';
+    } else {
+      html += '<div class="hint" style="margin:0 0 4px;">選擇這次要領取的杯數（一次最多 ' + MAX_REDEEM + ' 杯），按「領取」後會立即扣杯。</div>';
+      a.balances.forEach(function (b, i) {
+        html += '<div class="bal"><div><span class="name">' + esc(b.item) + '</span><small>剩 ' + b.left + ' 杯　到期 ' + esc(b.expire) + '</small></div>' +
+          qtySelect('q-' + ai + '-' + i, b.left) + '</div>';
+      });
+      html += '<button class="main" id="btn-redeem-' + ai + '" onclick="doRedeem(' + ai + ')">領取</button>';
+    }
+    html += '<button class="ghost" onclick="reload()">重新整理</button>';
+    html += histHtml(a.history);
+    return html + '</div>';
+  }
+
+  function viewHtml(st) {
+    if (!st || !st.accounts || !st.accounts.length) return bindHtml();
+    return st.accounts.map(accountHtml).join('');
+  }
+  function render() { $('app').innerHTML = viewHtml(state); }
+
+  /* ---------- 與 Apps Script 溝通 ---------- */
+  async function api(body) {
+    if (GAS_URL.indexOf('https://') !== 0) throw new Error('尚未設定 Apps Script 網址（請修改 index.html 的 GAS_URL）');
+    body.token = liff.getAccessToken();
+    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(body) });
+    return await res.json();
+  }
+
+  async function load(note) {
+    const r = await api({ action: 'me' });
+    if (!r.ok) {
+      if (r.relogin) { liff.logout(); liff.login({ redirectUri: location.href }); return; }
+      throw new Error(r.msg || '載入失敗');
+    }
+    state = r; doneMap = {};
+    render();
+    if (note) showMsg(note, true);
+  }
+
+  async function reload() {
+    hideMsg();
+    try { await load(); } catch (e) { showMsg('載入失敗：' + e.message, false); }
+  }
+
+  async function doBind() {
+    const code = $('bind-code').value.trim();
+    if (!/^\d{6}$/.test(code)) { showMsg('請輸入 6 位數綁定碼', false); return; }
+    const btn = $('btn-bind'); btn.disabled = true; btn.textContent = '綁定中...';
+    hideMsg();
+    try {
+      const r = await api({ action: 'bind', code: code });
+      if (!r.ok) { btn.disabled = false; btn.textContent = '綁定'; showMsg(r.msg || '綁定失敗', false); return; }
+      state = r; doneMap = {};
+      render();
+      showMsg(r.msg || '綁定成功', true);
+    } catch (e) {
+      btn.disabled = false; btn.textContent = '綁定';
+      showMsg('綁定失敗：' + e.message, false);
+    }
+  }
+
+  async function doRedeem(ai) {
+    const a = state.accounts[ai];
+    const items = []; let total = 0;
+    a.balances.forEach(function (b, i) {
+      const q = parseInt($('q-' + ai + '-' + i).value, 10) || 0;
+      if (q > 0) { items.push({ item: b.item, qty: q }); total += q; }
+    });
+    if (!items.length) { showMsg('請先選擇要領取的杯數', false); return; }
+    if (total > MAX_REDEEM) { showMsg('一次最多領取 ' + MAX_REDEEM + ' 杯', false); return; }
+    const text = items.map(function (x) { return x.item + ' × ' + x.qty; }).join('、');
+    const yes = await confirmBox('確定要領取嗎？', text + '\n按下確定後會立即扣杯。');
+    if (!yes) return;
+    const btn = $('btn-redeem-' + ai); btn.disabled = true; btn.textContent = '處理中...';
+    hideMsg();
+    try {
+      const r = await api({ action: 'redeem', phone: a.phone, items: items });
+      if (!r.ok) { btn.disabled = false; btn.textContent = '領取'; showMsg(r.msg || '領取失敗', false); return; }
+      a.balances = r.balances; a.history = r.history;
+      doneMap[ai] = '<div class="done">✅ 已扣杯成功<br>' + esc(r.text) + '<br><small>時間：' + esc(r.time) + '</small><br><small>請向店員出示此畫面</small></div>';
+      render();
+    } catch (e) {
+      btn.disabled = false; btn.textContent = '領取';
+      showMsg('領取失敗：' + e.message + '（請先重新整理確認剩餘杯數，避免重複扣杯）', false);
+    }
+  }
+
+  /* ---------- 啟動 ---------- */
+  async function start() {
+    try {
+      await liff.init({ liffId: LIFF_ID });
+      if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+      await load();
+    } catch (e) {
+      $('app').innerHTML = '<div class="panel"><div class="center">無法開啟：' + esc(e.message) + '</div></div>';
+    }
+  }
+  if (typeof liff !== 'undefined') start();
+  else $('app').innerHTML = '<div class="panel"><div class="center">LINE 元件載入失敗，請檢查網路後重新開啟</div></div>';
+</script>
+</body>
+</html>
